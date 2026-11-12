@@ -9,9 +9,7 @@ import android.hardware.SensorManager
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,9 +40,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +61,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import sv.edu.utec.etps1.registroincidencias.ui.theme.RegistroIncidenciasTheme
 import kotlin.math.sqrt
@@ -75,21 +75,42 @@ data class Evaluacion(
     val categoria: String
 )
 
+class IncidenciaViewModel : ViewModel() {
+    var asignatura by mutableStateOf("")
+        private set
+
+    var actividad by mutableStateOf("")
+        private set
+
+    fun actualizarAsignatura(valor: String) {
+        asignatura = valor
+    }
+
+    fun actualizarActividad(valor: String) {
+        actividad = valor
+    }
+
+    fun limpiarCampos() {
+        asignatura = ""
+        actividad = ""
+    }
+}
+
 class MainActivity : ComponentActivity() {
     private val tag = "TPIS1_LIFECYCLE"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Log.d(tag, "onCreate")
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(
-                android.graphics.Color.TRANSPARENT,
-                android.graphics.Color.TRANSPARENT
-            )
-        )
+
         setContent {
             RegistroIncidenciasTheme {
-                RegistroIncidenciasApp()
+                androidx.compose.material3.Surface(
+                    modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+                    color = androidx.compose.ui.graphics.Color.White
+                ) {
+                    RegistroIncidenciasApp()
+                }
             }
         }
     }
@@ -121,26 +142,23 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun RegistroIncidenciasApp() {
-    var asignatura by rememberSaveable { mutableStateOf("") }
-    var actividad by rememberSaveable { mutableStateOf("") }
-    var calificacion by rememberSaveable { mutableStateOf("") }
-    var mensajeError by rememberSaveable { mutableStateOf("") }
-
-    var categoriaSeleccionada by rememberSaveable { mutableStateOf("Actividad") }
+fun RegistroIncidenciasApp(vm: IncidenciaViewModel = viewModel()) {
+    var calificacion by remember { mutableStateOf("") }
+    var mensajeError by remember { mutableStateOf("") }
+    var categoriaSeleccionada by remember { mutableStateOf("Actividad") }
     val categorias = listOf("Actividad", "Parcial")
 
-    val historial = rememberSaveable { mutableStateListOf<Evaluacion>() }
-    val focusAsignatura = rememberSaveable { FocusRequester() }
+    val historial = remember { mutableStateListOf<Evaluacion>() }
+    val focusAsignatura = remember { FocusRequester() }
 
     val context = LocalContext.current
     val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     val accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
 
-    var mostrarErrorSensor by rememberSaveable { mutableStateOf(false) }
-    var sensorDisponible by rememberSaveable { mutableStateOf(false) }
-    var estadoInterpretado by rememberSaveable { mutableStateOf("Esperando lecturas...") }
-    var lecturasSensor by rememberSaveable { mutableStateOf("X: 0.00 | Y: 0.00 | Z: 0.00") }
+    var mostrarErrorSensor by remember { mutableStateOf(false) }
+    var sensorDisponible by remember { mutableStateOf(false) }
+    var estadoInterpretado by remember { mutableStateOf("Esperando lecturas...") }
+    var lecturasSensor by remember { mutableStateOf("X: 0.00 | Y: 0.00 | Z: 0.00") }
 
     LaunchedEffect(mostrarErrorSensor) {
         if (mostrarErrorSensor) {
@@ -175,8 +193,7 @@ fun RegistroIncidenciasApp() {
 
                     if (gForce > 2.2) {
                         estadoInterpretado = "Movimiento o agitación detectada"
-                        asignatura = ""
-                        actividad = ""
+                        vm.limpiarCampos()
                         calificacion = ""
                         mensajeError = ""
                     } else {
@@ -223,8 +240,8 @@ fun RegistroIncidenciasApp() {
         Spacer(modifier = Modifier.height(24.dp))
 
         OutlinedTextField(
-            value = asignatura,
-            onValueChange = { asignatura = it },
+            value = vm.asignatura,
+            onValueChange = vm::actualizarAsignatura,
             label = { Text("Asignatura") },
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Text,
@@ -239,8 +256,8 @@ fun RegistroIncidenciasApp() {
         Spacer(modifier = Modifier.height(4.dp))
 
         OutlinedTextField(
-            value = actividad,
-            onValueChange = { actividad = it },
+            value = vm.actividad,
+            onValueChange = vm::actualizarActividad,
             label = { Text("Título de la actividad") },
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Text,
@@ -312,16 +329,15 @@ fun RegistroIncidenciasApp() {
 
         Button(
             onClick = {
-                if (asignatura.isBlank() || actividad.isBlank()) {
+                if (vm.asignatura.isBlank() || vm.actividad.isBlank()) {
                     mensajeError = "La asignatura y la actividad son obligatorias."
                 } else {
                     mensajeError = ""
                     val estadoCalificacion = calificacion.ifBlank { "-" }
 
-                    historial.add(0, Evaluacion(asignatura, actividad, estadoCalificacion, categoriaSeleccionada))
+                    historial.add(0, Evaluacion(vm.asignatura, vm.actividad, estadoCalificacion, categoriaSeleccionada))
 
-                    asignatura = ""
-                    actividad = ""
+                    vm.limpiarCampos()
                     calificacion = ""
                     focusAsignatura.requestFocus()
                 }
@@ -369,7 +385,7 @@ fun RegistroIncidenciasApp() {
                                 color = Color(0xFF1C2833)
                             )
                             Text(
-                                text = "${evaluacion.asignatura} • ${evaluacion.categoria}",
+                                text = "${evaluacion.asignatura} - ${evaluacion.categoria}",
                                 fontSize = 14.sp,
                                 color = Color.Gray
                             )
