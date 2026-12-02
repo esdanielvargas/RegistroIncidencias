@@ -9,7 +9,9 @@ import android.hardware.SensorManager
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,12 +37,13 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,25 +65,33 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import sv.edu.utec.etps1.registroincidencias.ui.theme.RegistroIncidenciasTheme
 import kotlin.math.sqrt
 import kotlin.time.Duration.Companion.milliseconds
 
-data class Evaluacion(
-    val asignatura: String,
-    val actividad: String,
-    val calificacion: String,
-    val categoria: String
-)
-
-class IncidenciaViewModel : ViewModel() {
+class IncidenciaViewModel(
+    private val dao: IncidenciaDao
+) : ViewModel() {
     var asignatura by mutableStateOf("")
         private set
 
     var actividad by mutableStateOf("")
         private set
+
+    val incidencias: StateFlow<List<Incidencia>> = dao.listar()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
 
     fun actualizarAsignatura(valor: String) {
         asignatura = valor
@@ -94,6 +105,26 @@ class IncidenciaViewModel : ViewModel() {
         asignatura = ""
         actividad = ""
     }
+
+    fun guardarIncidencia(
+        calificacion: String,
+        categoria: String,
+        onExito: () -> Unit = {}
+    ) {
+        val estadoCalificacion = calificacion.ifBlank { "-" }
+        val nuevaIncidencia = Incidencia(
+            asignatura = asignatura.trim(),
+            actividad = actividad.trim(),
+            calificacion = estadoCalificacion,
+            categoria = categoria
+        )
+
+        viewModelScope.launch {
+            dao.insertar(nuevaIncidencia)
+            limpiarCampos()
+            onExito()
+        }
+    }
 }
 
 class MainActivity : ComponentActivity() {
@@ -102,12 +133,18 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Log.d(tag, "onCreate")
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT
+            )
+        )
 
         setContent {
             RegistroIncidenciasTheme {
-                androidx.compose.material3.Surface(
-                    modifier = androidx.compose.ui.Modifier.fillMaxSize(),
-                    color = androidx.compose.ui.graphics.Color.White
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = Color.White
                 ) {
                     RegistroIncidenciasApp()
                 }
@@ -142,16 +179,26 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun RegistroIncidenciasApp(vm: IncidenciaViewModel = viewModel()) {
+fun RegistroIncidenciasApp() {
+    val context = LocalContext.current
+    val db = remember(context) { AppDatabase.getInstance(context.applicationContext) }
+    val vm: IncidenciaViewModel = viewModel(
+        factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return IncidenciaViewModel(db.incidenciaDao()) as T
+            }
+        }
+    )
+
     var calificacion by remember { mutableStateOf("") }
     var mensajeError by remember { mutableStateOf("") }
     var categoriaSeleccionada by remember { mutableStateOf("Actividad") }
     val categorias = listOf("Actividad", "Parcial")
 
-    val historial = remember { mutableStateListOf<Evaluacion>() }
+    val historial by vm.incidencias.collectAsState()
     val focusAsignatura = remember { FocusRequester() }
 
-    val context = LocalContext.current
     val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     val accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
 
@@ -333,13 +380,13 @@ fun RegistroIncidenciasApp(vm: IncidenciaViewModel = viewModel()) {
                     mensajeError = "La asignatura y la actividad son obligatorias."
                 } else {
                     mensajeError = ""
-                    val estadoCalificacion = calificacion.ifBlank { "-" }
-
-                    historial.add(0, Evaluacion(vm.asignatura, vm.actividad, estadoCalificacion, categoriaSeleccionada))
-
-                    vm.limpiarCampos()
-                    calificacion = ""
-                    focusAsignatura.requestFocus()
+                    vm.guardarIncidencia(
+                        calificacion = calificacion,
+                        categoria = categoriaSeleccionada
+                    ) {
+                        calificacion = ""
+                        focusAsignatura.requestFocus()
+                    }
                 }
             },
             shape = RoundedCornerShape(10.dp),
@@ -365,8 +412,8 @@ fun RegistroIncidenciasApp(vm: IncidenciaViewModel = viewModel()) {
         if (historial.isEmpty()) {
             Text(text = "Aún no hay actividades registradas.", color = Color.Gray)
         } else {
-            historial.forEach { evaluacion ->
-                val esPendiente = evaluacion.calificacion == "-"
+            historial.forEach { registro ->
+                val esPendiente = registro.calificacion == "-"
 
                 Card(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
@@ -379,13 +426,13 @@ fun RegistroIncidenciasApp(vm: IncidenciaViewModel = viewModel()) {
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = evaluacion.actividad,
+                                text = registro.actividad,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 18.sp,
                                 color = Color(0xFF1C2833)
                             )
                             Text(
-                                text = "${evaluacion.asignatura} - ${evaluacion.categoria}",
+                                text = "${registro.asignatura} - ${registro.categoria}",
                                 fontSize = 14.sp,
                                 color = Color.Gray
                             )
@@ -395,13 +442,13 @@ fun RegistroIncidenciasApp(vm: IncidenciaViewModel = viewModel()) {
                             modifier = Modifier
                                 .size(48.dp)
                                 .background(
-                                    color = obtenerColorCalificacion(evaluacion.calificacion),
+                                    color = obtenerColorCalificacion(registro.calificacion),
                                     shape = CircleShape
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = evaluacion.calificacion,
+                                text = registro.calificacion,
                                 color = if (esPendiente) Color.White else Color(0xFF1C2833),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = if (esPendiente) 24.sp else 16.sp
@@ -485,6 +532,8 @@ fun obtenerColorCalificacion(calificacionTexto: String): Color {
 @Composable
 fun RegistroIncidenciasPreview() {
     RegistroIncidenciasTheme {
-        RegistroIncidenciasApp()
+        Surface(color = Color.White) {
+            Text(text = "Vista previa de RegistroIncidencias")
+        }
     }
 }
