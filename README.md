@@ -18,6 +18,7 @@ Aplicación Android orientada al registro, reporte y seguimiento de problemas re
 
 **Pendiente de implementación:**
 * Persistencia de los datos capturados (conexión a base de datos local o API remota).
+* Sincronización remota o API externa, y mejoras opcionales (edición, eliminación o detalle por ID).
 
 ## Registro de avances
 * **Semana 01:** Creación del proyecto base en Android Studio con plantilla Empty Activity para Jetpack Compose, configuración inicial del entorno, SDK y primera ejecución exitosa de la aplicación en el emulador.
@@ -31,6 +32,7 @@ Aplicación Android orientada al registro, reporte y seguimiento de problemas re
 * **Semana 14:** Instrumentación de la clase `MainActivity` implementando los callbacks principales del ciclo de vida (`onCreate`, `onStart`, `onResume`, `onPause`, `onStop`, `onDestroy`) para registrar y documentar mediante Logcat los cambios de estado ante las acciones del usuario y del sistema.
 * **Semana 15:** Implementación de `rememberSaveable` en las variables de estado de la interfaz para garantizar la conservación y restauración automática de los datos (como los campos de texto y entradas transitorias) frente a cambios de configuración y recreaciones de la Activity (por ejemplo, al rotar la pantalla del dispositivo).
 * **Semana 16:** Implementación de `ViewModel` para separar el estado de la interfaz gráfica. Se trasladaron variables del formulario y eventos hacia el `ViewModel`, preservando los datos ante rotaciones de pantalla y mejorando la arquitectura mediante el flujo de datos unidireccional.
+* **Semana 18:** Implementación de persistencia local mediante Room (SQLite) con `Incidencia` (`@Entity`), `IncidenciaDao` (`@Dao`) y `AppDatabase` (`@Database`), conectada a `IncidenciaViewModel` y la interfaz en Jetpack Compose con `Flow` y corrutinas para conservar registros al cerrar y reabrir la aplicación.
 
 ## Instrucciones de ejecución
 1. Clona este repositorio en tu entorno local.
