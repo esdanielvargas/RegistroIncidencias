@@ -17,7 +17,6 @@ Aplicación Android orientada al registro, reporte y seguimiento de problemas re
 * **Integración de hardware:** Uso del sensor acelerómetro (mediante `SensorManager` y un efecto controlado `DisposableEffect`) para limpiar el formulario al detectar una sacudida, incluyendo manejo de excepciones mediante mensajes temporales si el sensor no está disponible.
 
 **Pendiente de implementación:**
-* Persistencia de los datos capturados (conexión a base de datos local o API remota).
 * Sincronización remota o API externa, y mejoras opcionales (edición, eliminación o detalle por ID).
 
 ## Registro de avances
